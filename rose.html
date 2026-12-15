@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Find the English "I Love You"</title>
+  <script src="config.js"></script>
+  <style>
+    :root {
+      --bg: #030205;
+      --accent: #ff5ca8;
+      --accent-soft: rgba(255, 92, 168, 0.22);
+      --green: #4ade80;
+      --gold: #fbbf24;
+      --glass: rgba(12, 9, 16, 0.76);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --text: #f8f5fa;
+      --muted: rgba(248, 245, 250, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #130611 0%, #060308 48%, #000000 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #gl-canvas.dragging { cursor: grabbing; }
+    #gl-canvas.hovering-phrase { cursor: pointer; }
+
+    /* Top bar */
+    .top-bar {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .ui-hidden .top-bar,
+    .ui-hidden .bottom-hud {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+    }
+
+    .challenge-pill {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 9px 16px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 92, 168, 0.28);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      max-width: min(360px, 76vw);
+    }
+
+    .challenge-pill-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .heart-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.35); opacity: 1; }
+    }
+
+    .challenge-status {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .challenge-status.hot { color: #fde047; }
+    .challenge-status.warm { color: #ff85c0; }
+    .challenge-status.solved { color: var(--green); font-weight: 600; }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .icon-btn:hover {
+      border-color: rgba(255, 92, 168, 0.5);
+      background: rgba(255, 92, 168, 0.14);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn.active {
+      border-color: var(--accent);
+      background: rgba(255, 92, 168, 0.22);
+      color: #fff;
+      box-shadow: 0 0 18px rgba(255, 92, 168, 0.3);
+    }
+
+    .icon-btn.hint-btn {
+      border-color: rgba(251, 191, 36, 0.4);
+      color: #fde68a;
+    }
+
+    .icon-btn.hint-btn:hover {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(251, 191, 36, 0.75);
+    }
+
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .zen-toggle {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .ui-hidden .zen-toggle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Bottom hero typography + controls */
+    .bottom-hud {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      z-index: 20;
+      pointer-events: none;
+      width: min(92vw, 680px);
+      text-align: center;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .counter-tag {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: rgba(255, 168, 209, 0.85);
+      text-shadow: 0 0 12px rgba(255, 92, 168, 0.45);
+    }
+
+    .hero-title {
+      font-size: clamp(24px, 4vw, 36px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      text-shadow: 0 0 28px rgba(255, 255, 255, 0.22);
+    }
+
+    .hero-title span {
+      color: var(--accent);
+      text-shadow: 0 0 24px rgba(255, 92, 168, 0.65);
+    }
+
+    .code-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(12, 22, 16, 0.72);
+      border: 1px solid rgba(74, 222, 128, 0.38);
+      box-shadow: 0 0 24px rgba(74, 222, 128, 0.14);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #d8ffe6;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .code-pill:hover {
+      border-color: rgba(74, 222, 128, 0.75);
+      box-shadow: 0 0 28px rgba(74, 222, 128, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .code-pill .prompt {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .hint-line {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.46);
+      letter-spacing: 0.02em;
+    }
+
+    /* Clicked phrase inspector card */
+    .phrase-card {
+      position: fixed;
+      left: 20px;
+      bottom: 22px;
+      width: min(340px, calc(100vw - 40px));
+      padding: 16px 18px;
+      border-radius: 18px;
+      background: rgba(13, 9, 18, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 92, 168, 0.36);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 32px rgba(255, 92, 168, 0.14);
+      z-index: 25;
+      transform: translateY(18px) scale(0.96);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .phrase-card.visible {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .phrase-card.found-english {
+      border-color: rgba(74, 222, 128, 0.72);
+      box-shadow: 0 18px 54px rgba(0, 0, 0, 0.75), 0 0 42px rgba(74, 222, 128, 0.28);
+    }
+
+    .phrase-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .phrase-lang-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .phrase-card.found-english .phrase-lang-badge {
+      color: var(--green);
+    }
+
+    .phrase-region {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .close-card {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 6px;
+    }
+
+    .close-card:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .phrase-main {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: #fff;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+
+    .phrase-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .phrase-clue {
+      font-size: 12.5px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.88);
+      margin-bottom: 11px;
+    }
+
+    .phrase-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .mini-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.18s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 92, 168, 0.18);
+      border-color: rgba(255, 92, 168, 0.45);
+    }
+
+    .mini-btn.active {
+      background: rgba(255, 92, 168, 0.28);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .mini-btn.claim-btn {
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      border-color: rgba(74, 222, 128, 0.7);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .mini-btn.claim-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    /* Language Explorer Modal */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 1, 4, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      padding: 20px;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      width: min(760px, 100%);
+      max-height: min(82vh, 680px);
+      display: flex;
+      flex-direction: column;
+      background: rgba(14, 11, 18, 0.94);
+      border: 1px solid rgba(255, 92, 168, 0.28);
+      border-radius: 22px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
+      overflow: hidden;
+      transform: scale(0.96);
+      transition: transform 0.25s ease;
+    }
+
+    .drawer-backdrop.open .drawer { transform: scale(1); }
+
+    .drawer-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .drawer-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .drawer-search {
+      flex: 1;
+      max-width: 280px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 7px 14px;
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .drawer-search:focus { border-color: var(--accent); }
+
+    .lang-grid {
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 10px;
+    }
+
+    .lang-item {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+    }
+
+    .lang-item:hover {
+      background: rgba(255, 92, 168, 0.12);
+      border-color: rgba(255, 92, 168, 0.42);
+      transform: translateY(-1px);
+    }
+
+    .lang-item.highlighted {
+      background: rgba(255, 92, 168, 0.22);
+      border-color: var(--accent);
+    }
+
+    .lang-item.locked {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .lang-item-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .lang-item-phrase {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+
+    .lang-item-roman {
+      font-size: 11px;
+      color: rgba(255, 168, 209, 0.72);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(20, 14, 24, 0.92);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s ease;
+      z-index: 50;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 720px) {
+      .top-bar { flex-direction: column; align-items: stretch; }
+      .challenge-pill { max-width: 100%; }
+      .top-actions { justify-content: flex-start; }
+      .phrase-card { bottom: auto; top: 138px; left: 16px; }
+      .hint-line { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+
+  <div class="top-bar">
+    <div class="challenge-pill">
+      <div class="challenge-pill-top">
+        <span class="heart-dot"></span>
+        <span id="challenge-title">Find "I love you" in English</span>
+      </div>
+      <div class="challenge-status" id="challenge-status">
+        Rotate &amp; zoom into the petals, then click the English sentence
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn hint-btn" id="btn-hint" title="Pulse a soft hint near a hidden English phrase">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.3 1 2.3h6c0-1 .3-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+        <span>Hint</span>
+      </button>
+      <button class="icon-btn" id="btn-scatter" title="Scatter & reform the sentences (Space)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1"/></svg>
+        <span>Scatter</span>
+      </button>
+      <button class="icon-btn" id="btn-palette" title="Switch rose color palette">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+        <span id="palette-label">Rose</span>
+      </button>
+      <button class="icon-btn active" id="btn-orbit" title="Toggle auto rotation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Spin</span>
+      </button>
+      <button class="icon-btn" id="btn-reset" title="Reset camera position">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>Center</span>
+      </button>
+      <button class="icon-btn" id="btn-zen" title="Hide controls (H)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <button class="icon-btn zen-toggle" id="btn-unzen" title="Show controls (H)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span>Show UI</span>
+  </button>
+
+  <div class="bottom-hud">
+    <div class="counter-tag" id="counter-tag">I LOVE YOU &times; 23,254</div>
+    <h1 class="hero-title" id="hero-title">for <span>...</span></h1>
+    <button class="code-pill" id="btn-languages" type="button">
+      <span class="prompt">&gt;_</span>
+      <span id="lang-count-label">125 languages &middot; one rose &middot; pure text</span>
+    </button>
+    <div class="hint-line">Drag to rotate &middot; Right-drag to move &middot; Scroll to zoom in close &middot; Click any sentence</div>
+  </div>
+
+  <!-- Clicked Phrase Inspector Card -->
+  <div class="phrase-card" id="phrase-card">
+    <div class="phrase-card-head">
+      <div class="phrase-lang-badge">
+        <span id="card-lang">Japanese</span>
+        <span class="phrase-region" id="card-region">East Asia</span>
+      </div>
+      <button class="close-card" id="close-card" aria-label="Close">&times;</button>
+    </div>
+    <div class="phrase-main" id="card-phrase">愛してる</div>
+    <div class="phrase-sub" id="card-sub">日本語 &middot; "Aishiteru"</div>
+    <div class="phrase-clue" id="card-clue"></div>
+    <div class="phrase-actions" id="card-actions">
+      <button class="mini-btn" id="btn-speak">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <span>Speak</span>
+      </button>
+      <button class="mini-btn" id="btn-highlight-lang">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Highlight</span>
+      </button>
+      <a class="mini-btn claim-btn" id="btn-claim" href="reward.html" style="display:none;">
+        <span>Claim Reward &rarr;</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Language Explorer Modal -->
+  <div class="drawer-backdrop" id="drawer-backdrop">
+    <div class="drawer">
+      <div class="drawer-header">
+        <h2>
+          <span style="color: var(--green); font-family: monospace;">&gt;_</span>
+          <span id="drawer-title">125 Languages of Love</span>
+        </h2>
+        <input class="drawer-search" id="lang-search" type="search" placeholder="Search language, script, region..." />
+        <button class="close-card" id="close-drawer" aria-label="Close">&times;</button>
+      </div>
+      <div class="lang-grid" id="lang-grid"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // Read constants from config.js
+    const CFG = window.VALENTINE_CONFIG || { SENDER_NAME: "Alex", RECIPIENT_NAME: "Maya" };
+    const SENDER_NAME = String(CFG.SENDER_NAME || "Alex").trim();
+    const RECIPIENT_NAME = String(CFG.RECIPIENT_NAME || "Maya").trim();
+
+    const params = new URLSearchParams(window.location.search);
+    const isExploreMode = params.get("mode") === "explore";
+
+    // =========================================================================
+    // 1. 125 Authentic "I love you" Languages Dataset (index 0 = English target)
+    // =========================================================================
+    const LANGUAGES = [
+      { lang: "English", native: "English", text: "I love you", roman: "I love you", region: "Global", bcp: "en-US" },
+      { lang: "Spanish", native: "Español", text: "Te amo", roman: "Te amo", region: "Europe & Americas", bcp: "es-ES" },
+      { lang: "French", native: "Français", text: "Je t'aime", roman: "Je t'aime", region: "Europe", bcp: "fr-FR" },
+      { lang: "German", native: "Deutsch", text: "Ich liebe dich", roman: "Ich liebe dich", region: "Europe", bcp: "de-DE" },
+      { lang: "Italian", native: "Italiano", text: "Ti amo", roman: "Ti amo", region: "Europe", bcp: "it-IT" },
+      { lang: "Portuguese", native: "Português", text: "Eu te amo", roman: "Eu te amo", region: "Europe & Americas", bcp: "pt-BR" },
+      { lang: "Dutch", native: "Nederlands", text: "Ik hou van jou", roman: "Ik hou van jou", region: "Europe", bcp: "nl-NL" },
+      { lang: "Russian", native: "Русский", text: "Я тебя люблю", roman: "Ya tebya lyublyu", region: "Eurasia", bcp: "ru-RU" },
+      { lang: "Japanese", native: "日本語", text: "愛してる", roman: "Aishiteru", region: "East Asia", bcp: "ja-JP", sep: "、" },
+      { lang: "Korean", native: "한국어", text: "사랑해", roman: "Saranghae", region: "East Asia", bcp: "ko-KR" },
+      { lang: "Mandarin Chinese", native: "中文", text: "我爱你", roman: "Wǒ ài nǐ", region: "East Asia", bcp: "zh-CN", sep: "，" },
+      { lang: "Cantonese", native: "廣東話", text: "我愛你", roman: "Ngóh oi néih", region: "East Asia", bcp: "zh-HK", sep: "，" },
+      { lang: "Hindi", native: "हिन्दी", text: "मैं तुमसे प्यार करता हूँ", roman: "Main tumse pyaar karta hoon", region: "South Asia", bcp: "hi-IN" },
+      { lang: "Arabic", native: "العربية", text: "أحبك", roman: "Uhibbuk", region: "Middle East & N. Africa", bcp: "ar-SA", sep: "، " },
+      { lang: "Turkish", native: "Türkçe", text: "Seni seviyorum", roman: "Seni seviyorum", region: "Eurasia", bcp: "tr-TR" },
+      { lang: "Polish", native: "Polski", text: "Kocham cię", roman: "Kocham cię", region: "Europe", bcp: "pl-PL" },
+      { lang: "Ukrainian", native: "Українська", text: "Я тебе кохаю", roman: "Ya tebe kokhayu", region: "Europe", bcp: "uk-UA" },
+      { lang: "Romanian", native: "Română", text: "Te iubesc", roman: "Te iubesc", region: "Europe", bcp: "ro-RO" },
+      { lang: "Greek", native: "Ελληνικά", text: "Σ'αγαπώ", roman: "S'agapó", region: "Europe", bcp: "el-GR" },
+      { lang: "Swedish", native: "Svenska", text: "Jag älskar dig", roman: "Jag älskar dig", region: "Europe", bcp: "sv-SE" },
+      { lang: "Norwegian", native: "Norsk", text: "Jeg elsker deg", roman: "Jeg elsker deg", region: "Europe", bcp: "nb-NO" },
+      { lang: "Danish", native: "Dansk", text: "Jeg elsker dig", roman: "Jeg elsker dig", region: "Europe", bcp: "da-DK" },
+      { lang: "Finnish", native: "Suomi", text: "Minä rakastan sinua", roman: "Minä rakastan sinua", region: "Europe", bcp: "fi-FI" },
+      { lang: "Icelandic", native: "Íslenska", text: "Ég elska þig", roman: "Ég elska þig", region: "Europe", bcp: "is-IS" },
+      { lang: "Czech", native: "Čeština", text: "Miluji tě", roman: "Miluji tě", region: "Europe", bcp: "cs-CZ" },
+      { lang: "Slovak", native: "Slovenčina", text: "Ľúbim ťa", roman: "Ľúbim ťa", region: "Europe", bcp: "sk-SK" },
+      { lang: "Hungarian", native: "Magyar", text: "Szeretlek", roman: "Szeretlek", region: "Europe", bcp: "hu-HU" },
+      { lang: "Croatian", native: "Hrvatski", text: "Volim te", roman: "Volim te", region: "Europe", bcp: "hr-HR" },
+      { lang: "Serbian", native: "Српски", text: "Волим те", roman: "Volim te", region: "Europe", bcp: "sr-RS" },
+      { lang: "Bosnian", native: "Bosanski", text: "Volim te", roman: "Volim te", region: "Europe", bcp: "bs-BA" },
+      { lang: "Slovenian", native: "Slovenščina", text: "Ljubim te", roman: "Ljubim te", region: "Europe", bcp: "sl-SI" },
+      { lang: "Bulgarian", native: "Български", text: "Обичам те", roman: "Obicham te", region: "Europe", bcp: "bg-BG" },
+      { lang: "Macedonian", native: "Македонски", text: "Те сакам", roman: "Te sakam", region: "Europe", bcp: "mk-MK" },
+      { lang: "Albanian", native: "Shqip", text: "Të dua", roman: "Të dua", region: "Europe", bcp: "sq-AL" },
+      { lang: "Lithuanian", native: "Lietuvių", text: "Aš tave myliu", roman: "Aš tave myliu", region: "Europe", bcp: "lt-LT" },
+      { lang: "Latvian", native: "Latviešu", text: "Es tevi mīlu", roman: "Es tevi mīlu", region: "Europe", bcp: "lv-LV" },
+      { lang: "Estonian", native: "Eesti", text: "Ma armastan sind", roman: "Ma armastan sind", region: "Europe", bcp: "et-EE" },
+      { lang: "Irish", native: "Gaeilge", text: "Tá grá agam duit", roman: "Tá grá agam duit", region: "Europe", bcp: "ga-IE" },
+      { lang: "Scottish Gaelic", native: "Gàidhlig", text: "Tha gaol agam ort", roman: "Tha gaol agam ort", region: "Europe" },
+      { lang: "Welsh", native: "Cymraeg", text: "Rwy'n dy garu di", roman: "Rwy'n dy garu di", region: "Europe", bcp: "cy-GB" },
+      { lang: "Basque", native: "Euskara", text: "Maite zaitut", roman: "Maite zaitut", region: "Europe", bcp: "eu-ES" },
+      { lang: "Catalan", native: "Català", text: "T'estimo", roman: "T'estimo", region: "Europe", bcp: "ca-ES" },
+      { lang: "Galician", native: "Galego", text: "Quérote", roman: "Quérote", region: "Europe", bcp: "gl-ES" },
+      { lang: "Maltese", native: "Malti", text: "Inħobbok", roman: "Inħobbok", region: "Europe", bcp: "mt-MT" },
+      { lang: "Luxembourgish", native: "Lëtzebuergesch", text: "Ech hunn dech gär", roman: "Ech hunn dech gär", region: "Europe" },
+      { lang: "Belarusian", native: "Беларуская", text: "Я цябе кахаю", roman: "Ya tsyabe kakhayu", region: "Europe" },
+      { lang: "Georgian", native: "ქართული", text: "მიყვარხარ", roman: "Miqvarkhar", region: "Caucasus", bcp: "ka-GE" },
+      { lang: "Armenian", native: "Հայերեն", text: "Ես քեզ սիրում եմ", roman: "Yes kez sirum em", region: "Caucasus", bcp: "hy-AM" },
+      { lang: "Azerbaijani", native: "Azərbaycanca", text: "Mən səni sevirəm", roman: "Mən səni sevirəm", region: "Caucasus", bcp: "az-AZ" },
+      { lang: "Kazakh", native: "Қазақша", text: "Мен сені жақсы көремін", roman: "Men seni jaqsı köremin", region: "Central Asia", bcp: "kk-KZ" },
+      { lang: "Uzbek", native: "Oʻzbekcha", text: "Men seni sevaman", roman: "Men seni sevaman", region: "Central Asia", bcp: "uz-UZ" },
+      { lang: "Kyrgyz", native: "Кыргызча", text: "Мен сени сүйөм", roman: "Men seni süyöm", region: "Central Asia" },
+      { lang: "Turkmen", native: "Türkmençe", text: "Men seni söýýärin", roman: "Men seni söýýärin", region: "Central Asia" },
+      { lang: "Tajik", native: "Тоҷикӣ", text: "Ман туро дӯст медорам", roman: "Man turo dūst medoram", region: "Central Asia" },
+      { lang: "Persian", native: "فارسی", text: "دوستت دارم", roman: "Dooset daram", region: "Middle East", bcp: "fa-IR", sep: "، " },
+      { lang: "Kurdish", native: "Kurdî", text: "Ez ji te hez dikim", roman: "Ez ji te hez dikim", region: "Middle East" },
+      { lang: "Pashto", native: "پښتو", text: "زه تا سره مینه لرم", roman: "Za ta sara meena laram", region: "South & Central Asia", sep: "، " },
+      { lang: "Urdu", native: "اردو", text: "میں تم سے محبت کرتا ہوں", roman: "Main tum se mohabbat karta hoon", region: "South Asia", bcp: "ur-PK", sep: "، " },
+      { lang: "Punjabi", native: "ਪੰਜਾਬੀ", text: "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ", roman: "Main tainu pyaar karda haan", region: "South Asia", bcp: "pa-IN" },
+      { lang: "Bengali", native: "বাংলা", text: "আমি তোমায় ভালোবাসি", roman: "Ami tomay bhalobashi", region: "South Asia", bcp: "bn-BD" },
+      { lang: "Marathi", native: "मराठी", text: "मी तुझ्यावर प्रेम करतो", roman: "Mi tujhyavar prem karto", region: "South Asia", bcp: "mr-IN" },
+      { lang: "Gujarati", native: "ગુજરાતી", text: "હું તને પ્રેમ કરું છું", roman: "Hu tane prem karu chu", region: "South Asia", bcp: "gu-IN" },
+      { lang: "Tamil", native: "தமிழ்", text: "நான் உன்னை காதலிக்கிறேன்", roman: "Naan unnai kadhalikkiren", region: "South Asia", bcp: "ta-IN" },
+      { lang: "Telugu", native: "తెలుగు", text: "నేను నిన్ను ప్రేమిస్తున్నాను", roman: "Nenu ninnu premistunnanu", region: "South Asia", bcp: "te-IN" },
+      { lang: "Kannada", native: "ಕನ್ನಡ", text: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", roman: "Naanu ninnannu preetisuttene", region: "South Asia", bcp: "kn-IN" },
+      { lang: "Malayalam", native: "മലയാളം", text: "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", roman: "Njan ninne snehikkunnu", region: "South Asia", bcp: "ml-IN" },
+      { lang: "Odia", native: "ଓଡ଼ିଆ", text: "ମୁଁ ତୁମକୁ ଭଲ ପାଏ", roman: "Mu tumaku bhala pae", region: "South Asia" },
+      { lang: "Assamese", native: "অসমীয়া", text: "মই তোমাক ভাল পাওঁ", roman: "Moi tomak bhal pao", region: "South Asia" },
+      { lang: "Nepali", native: "नेपाली", text: "म तिमीलाई माया गर्छु", roman: "Ma timilai maya garchu", region: "South Asia", bcp: "ne-NP" },
+      { lang: "Sinhala", native: "සිංහල", text: "මම ඔයාට ආදරෙයි", roman: "Mama oyata adarei", region: "South Asia", bcp: "si-LK" },
+      { lang: "Thai", native: "ไทย", text: "ฉันรักคุณ", roman: "Chan rak khun", region: "Southeast Asia", bcp: "th-TH" },
+      { lang: "Vietnamese", native: "Tiếng Việt", text: "Tôi yêu bạn", roman: "Tôi yêu bạn", region: "Southeast Asia", bcp: "vi-VN" },
+      { lang: "Indonesian", native: "Bahasa Indonesia", text: "Aku cinta kamu", roman: "Aku cinta kamu", region: "Southeast Asia", bcp: "id-ID" },
+      { lang: "Malay", native: "Bahasa Melayu", text: "Saya cinta padamu", roman: "Saya cinta padamu", region: "Southeast Asia", bcp: "ms-MY" },
+      { lang: "Filipino", native: "Tagalog", text: "Mahal kita", roman: "Mahal kita", region: "Southeast Asia", bcp: "fil-PH" },
+      { lang: "Cebuano", native: "Sinugboanon", text: "Gihigugma tika", roman: "Gihigugma tika", region: "Southeast Asia" },
+      { lang: "Javanese", native: "Basa Jawa", text: "Aku tresna sliramu", roman: "Aku tresna sliramu", region: "Southeast Asia" },
+      { lang: "Sundanese", native: "Basa Sunda", text: "Abdi bogoh ka anjeun", roman: "Abdi bogoh ka anjeun", region: "Southeast Asia" },
+      { lang: "Burmese", native: "မြန်မာဘာသာ", text: "မင်းကိုချစ်တယ်", roman: "Min ko chit tal", region: "Southeast Asia" },
+      { lang: "Khmer", native: "ភាសាខ្មែរ", text: "ខ្ញុំស្រឡាញ់អ្នក", roman: "Knhom sralanh anak", region: "Southeast Asia" },
+      { lang: "Lao", native: "ພາສາລາວ", text: "ຂ້ອຍຮັກເຈົ້າ", roman: "Khony hak chao", region: "Southeast Asia" },
+      { lang: "Mongolian", native: "Монгол", text: "Би чамд хайртай", roman: "Bi chamd khairtai", region: "East Asia" },
+      { lang: "Tibetan", native: "བོད་ཡིག", text: "ང་ཁྱོད་ལ་དགའ་པོ་ཡོད", roman: "Nga khyod la ga-po yod", region: "East Asia" },
+      { lang: "Hawaiian", native: "ʻŌlelo Hawaiʻi", text: "Aloha au iā ʻoe", roman: "Aloha au ia oe", region: "Oceania" },
+      { lang: "Māori", native: "Te Reo Māori", text: "Aroha ahau ki a koe", roman: "Aroha ahau ki a koe", region: "Oceania" },
+      { lang: "Samoan", native: "Gagana Sāmoa", text: "Ou te alofa ia te oe", roman: "Ou te alofa ia te oe", region: "Oceania" },
+      { lang: "Tongan", native: "Lea faka-Tonga", text: "Oku ou ofa kiate koe", roman: "Oku ou ofa kiate koe", region: "Oceania" },
+      { lang: "Fijian", native: "Na Vosa Vakaviti", text: "Au domoni iko", roman: "Au domoni iko", region: "Oceania" },
+      { lang: "Tahitian", native: "Reo Tahiti", text: "Ua here vau ia oe", roman: "Ua here vau ia oe", region: "Oceania" },
+      { lang: "Swahili", native: "Kiswahili", text: "Nakupenda", roman: "Nakupenda", region: "Africa", bcp: "sw-KE" },
+      { lang: "Yoruba", native: "Yorùbá", text: "Mo nifẹ rẹ", roman: "Mo nife re", region: "Africa" },
+      { lang: "Igbo", native: "Asụsụ Igbo", text: "A hụrụ m gị n'anya", roman: "A huru m gi n'anya", region: "Africa" },
+      { lang: "Hausa", native: "Harshen Hausa", text: "Ina son ki", roman: "Ina son ki", region: "Africa" },
+      { lang: "Zulu", native: "isiZulu", text: "Ngiyakuthanda", roman: "Ngiyakuthanda", region: "Africa" },
+      { lang: "Xhosa", native: "isiXhosa", text: "Ndiyakuthanda", roman: "Ndiyakuthanda", region: "Africa" },
+      { lang: "Afrikaans", native: "Afrikaans", text: "Ek het jou lief", roman: "Ek het jou lief", region: "Africa", bcp: "af-ZA" },
+      { lang: "Amharic", native: "አማርኛ", text: "እወድሻለሁ", roman: "Ewedeshalehu", region: "Africa" },
+      { lang: "Somali", native: "Af-Soomaali", text: "Waan ku jeclahay", roman: "Waan ku jeclahay", region: "Africa" },
+      { lang: "Oromo", native: "Afaan Oromoo", text: "Sin jaalladha", roman: "Sin jaalladha", region: "Africa" },
+      { lang: "Shona", native: "chiShona", text: "Ndinokuda", roman: "Ndinokuda", region: "Africa" },
+      { lang: "Chichewa", native: "Chichewa", text: "Ndimakukonda", roman: "Ndimakukonda", region: "Africa" },
+      { lang: "Malagasy", native: "Malagasy", text: "Tiako ianao", roman: "Tiako ianao", region: "Africa" },
+      { lang: "Kinyarwanda", native: "Ikinyarwanda", text: "Ndagukunda", roman: "Ndagukunda", region: "Africa" },
+      { lang: "Luganda", native: "Oluganda", text: "Nkwagala", roman: "Nkwagala", region: "Africa" },
+      { lang: "Twi", native: "Twi", text: "Me dɔ wo", roman: "Me do wo", region: "Africa" },
+      { lang: "Wolof", native: "Wolof", text: "Nopp naa la", roman: "Nopp naa la", region: "Africa" },
+      { lang: "Hebrew", native: "עברית", text: "אני אוהב אותך", roman: "Ani ohev otach", region: "Middle East", bcp: "he-IL", sep: "، " },
+      { lang: "Yiddish", native: "ייִדיש", text: "איך האָב דיך ליב", roman: "Ikh hob dikh lib", region: "Europe" },
+      { lang: "Latin", native: "Latina", text: "Te amo", roman: "Te amo", region: "Classical" },
+      { lang: "Esperanto", native: "Esperanto", text: "Mi amas vin", roman: "Mi amas vin", region: "Constructed" },
+      { lang: "Corsican", native: "Corsu", text: "Ti tengu caru", roman: "Ti tengu caru", region: "Europe" },
+      { lang: "Sardinian", native: "Sardu", text: "T'amo", roman: "T'amo", region: "Europe" },
+      { lang: "Breton", native: "Brezhoneg", text: "Da garout a ran", roman: "Da garout a ran", region: "Europe" },
+      { lang: "Frisian", native: "Frysk", text: "Ik hâld fan dy", roman: "Ik hald fan dy", region: "Europe" },
+      { lang: "Faroese", native: "Føroyskt", text: "Eg elski teg", roman: "Eg elski teg", region: "Europe" },
+      { lang: "Greenlandic", native: "Kalaallisut", text: "Asavakkit", roman: "Asavakkit", region: "North America" },
+      { lang: "Navajo", native: "Diné bizaad", text: "Ayóóʼánííníshní", roman: "Ayóó'ánííníshní", region: "North America" },
+      { lang: "Cherokee", native: "ᏣᎳᎩ", text: "ᎬᎨᏳᎢ", roman: "Gvgeyui", region: "North America" },
+      { lang: "Quechua", native: "Runasimi", text: "Kuyayki", roman: "Kuyayki", region: "South America" },
+      { lang: "Guarani", native: "Avañe'ẽ", text: "Rohayhu", roman: "Rohayhu", region: "South America" },
+      { lang: "Nahuatl", native: "Nāhuatl", text: "Nimitztlazohtla", roman: "Nimitztlazohtla", region: "North America" },
+      { lang: "Haitian Creole", native: "Kreyòl Ayisyen", text: "Mwen renmen ou", roman: "Mwen renmen ou", region: "Caribbean" },
+      { lang: "Papiamento", native: "Papiamentu", text: "Mi stima bo", roman: "Mi stima bo", region: "Caribbean" },
+      { lang: "Swati", native: "siSwati", text: "Ngiyakutsandza", roman: "Ngiyakutsandza", region: "Africa" },
+      { lang: "Sesotho", native: "Sesotho", text: "Ke a o rata", roman: "Ke a o rata", region: "Africa" }
+    ];
+
+    function formatLovePhrase(entry, name) {
+      const clean = (name || "").trim();
+      if (!clean) return entry.text;
+      const sep = entry.sep || ", ";
+      return `${entry.text}${sep}${clean}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+    }
+
+    // =========================================================================
+    // 2. Color Palettes
+    // =========================================================================
+    const PALETTES = [
+      {
+        name: "Rose",
+        accent: "#ff5ca8",
+        inner: [0.58, 0.05, 0.24],
+        mid:   [0.95, 0.24, 0.56],
+        edge:  [1.00, 0.68, 0.84],
+        leaf:  [0.16, 0.66, 0.38],
+        leafHi:[0.38, 0.90, 0.56],
+        stem:  [0.14, 0.52, 0.30]
+      },
+      {
+        name: "Crimson",
+        accent: "#ff385c",
+        inner: [0.42, 0.02, 0.08],
+        mid:   [0.88, 0.09, 0.20],
+        edge:  [1.00, 0.52, 0.48],
+        leaf:  [0.12, 0.55, 0.32],
+        leafHi:[0.34, 0.82, 0.48],
+        stem:  [0.10, 0.44, 0.24]
+      },
+      {
+        name: "Moonlight",
+        accent: "#60a5fa",
+        inner: [0.09, 0.14, 0.48],
+        mid:   [0.26, 0.56, 0.98],
+        edge:  [0.72, 0.92, 1.00],
+        leaf:  [0.10, 0.58, 0.56],
+        leafHi:[0.32, 0.88, 0.80],
+        stem:  [0.08, 0.42, 0.42]
+      },
+      {
+        name: "Aurora",
+        accent: "#f472b6",
+        inner: [0.38, 0.10, 0.48],
+        mid:   [0.92, 0.34, 0.62],
+        edge:  [1.00, 0.84, 0.56],
+        leaf:  [0.18, 0.64, 0.48],
+        leafHi:[0.44, 0.92, 0.68],
+        stem:  [0.14, 0.48, 0.36]
+      }
+    ];
+
+    // =========================================================================
+    // 3. WebGL2 Setup & Shaders
+    // =========================================================================
+    const canvas = document.getElementById("gl-canvas");
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      antialias: true,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: false
+    });
+
+    if (!gl) {
+      document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#fff;font-family:sans-serif;text-align:center;padding:24px;">
+        <div><h2 style="margin-bottom:8px;">WebGL2 Required</h2><p style="opacity:0.7;">Please open this page in a modern browser with WebGL2 enabled.</p></div>
+      </div>`;
+      return;
+    }
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s), src);
+        throw new Error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(p));
+        throw new Error(gl.getProgramInfoLog(p));
+      }
+      return p;
+    }
+
+    const MAIN_VS = `#version 300 es
+    precision highp float;
+
+    layout(location = 0) in vec2 aCorner;
+    layout(location = 1) in vec3 aCenter;
+    layout(location = 2) in vec3 aRight;
+    layout(location = 3) in vec3 aUp;
+    layout(location = 4) in vec2 aSize;
+    layout(location = 5) in vec4 aUVRect;
+    layout(location = 6) in vec4 aMeta; // x: langIdx, y: partVal, z: shade, w: seed
+
+    uniform mat4 uView;
+    uniform mat4 uProj;
+    uniform float uTime;
+    uniform float uAssemble;
+    uniform float uScatter;
+    uniform vec3 uClickPos;
+    uniform float uClickAge;
+    uniform vec3 uHoverWorld;
+    uniform float uHoverActive;
+    uniform float uHighlightLang;
+    uniform vec3 uColInner;
+    uniform vec3 uColMid;
+    uniform vec3 uColEdge;
+    uniform vec3 uColLeaf;
+    uniform vec3 uColLeafHi;
+    uniform vec3 uColStem;
+
+    out vec2 vUV;
+    out vec3 vColor;
+    out float vAlpha;
+    out float vGlow;
+    flat out int vId;
+
+    vec3 hash3(float n) {
+      return fract(sin(vec3(n, n + 1.23, n + 4.56) * 43758.5453)) * 2.0 - 1.0;
+    }
+
+    void main() {
+      vId = gl_InstanceID + 1;
+      float seed = aMeta.w;
+      float part = aMeta.y;
+      float shade = aMeta.z;
+
+      float breeze = sin(uTime * 1.15 + aCenter.y * 2.3 + aCenter.x * 1.7 + seed * 6.2831);
+      float swayAmp = (part < 1.5) ? (0.012 + 0.016 * clamp(part, 0.0, 1.0)) : 0.008;
+      vec3 pos = aCenter + vec3(breeze * swayAmp, cos(uTime * 0.9 + seed * 6.28) * swayAmp * 0.5, breeze * swayAmp * 0.6);
+
+      float dis = clamp(uScatter + (1.0 - uAssemble), 0.0, 1.4);
+      if (dis > 0.001) {
+        vec3 rnd = hash3(seed * 91.7 + float(gl_InstanceID) * 0.013);
+        float angle = dis * (2.6 + seed * 3.5);
+        float ca = cos(angle), sa = sin(angle);
+        vec3 swirl = vec3(
+          pos.x * ca - pos.z * sa,
+          pos.y,
+          pos.x * sa + pos.z * ca
+        );
+        vec3 burst = rnd * (1.8 + 1.6 * seed);
+        burst.y += sin(seed * 12.0 + uTime * 0.8) * 0.5;
+        float t = dis * dis * (3.0 - 2.0 * min(dis, 1.0));
+        pos = mix(pos, swirl + burst, clamp(t, 0.0, 1.0));
+      }
+
+      float waveGlow = 0.0;
+      if (uClickAge > 0.0 && uClickAge < 2.4) {
+        float dist = length(pos - uClickPos);
+        float radius = uClickAge * 2.3;
+        float ring = exp(-pow((dist - radius) * 4.0, 2.0)) * (1.0 - uClickAge / 2.4);
+        vec3 pushDir = normalize(pos - uClickPos + vec3(0.0001));
+        pos += pushDir * ring * 0.095;
+        waveGlow = ring;
+      }
+
+      float hoverGlow = 0.0;
+      if (uHoverActive > 0.5) {
+        float hd = length(pos - uHoverWorld);
+        hoverGlow = exp(-hd * hd * 18.0);
+        pos += normalize(pos - uHoverWorld + vec3(0.0, 0.001, 0.0)) * hoverGlow * 0.015;
+      }
+
+      vec3 viewCenter = (uView * vec4(pos, 1.0)).xyz;
+      vec3 viewRight = mat3(uView) * aRight;
+      vec3 viewUp = mat3(uView) * aUp;
+      vec3 viewNormal = cross(viewRight, viewUp);
+
+      float backDim = 1.0;
+      if (viewNormal.z < 0.0) {
+        viewRight = -viewRight;
+        backDim = 0.78;
+      }
+
+      float nLen = max(length(viewNormal), 0.0001);
+      vec3 nView = viewNormal / nLen;
+      vec3 viewDir = normalize(-viewCenter);
+      float ndotv = abs(dot(nView, viewDir));
+      float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.1);
+
+      vec3 vertexView = viewCenter
+        + viewRight * (aCorner.x * aSize.x)
+        + viewUp    * (aCorner.y * aSize.y);
+
+      gl_Position = uProj * vec4(vertexView, 1.0);
+
+      vec2 corner01 = aCorner + 0.5;
+      vUV = vec2(
+        mix(aUVRect.x, aUVRect.z, corner01.x),
+        mix(aUVRect.w, aUVRect.y, corner01.y)
+      );
+
+      vec3 baseCol;
+      if (part < 1.5) {
+        float p = clamp(part, 0.0, 1.0);
+        vec3 c1 = mix(uColInner, uColMid, smoothstep(0.05, 0.65, p));
+        baseCol = mix(c1, uColEdge, smoothstep(0.62, 1.0, p) * 0.85);
+        baseCol *= (0.85 + 0.30 * seed);
+        baseCol += uColEdge * fresnel * 0.42;
+      } else if (part < 2.5) {
+        baseCol = mix(uColLeaf, uColLeafHi, clamp(shade - 0.35, 0.0, 1.0));
+        baseCol += uColLeafHi * fresnel * 0.25;
+      } else {
+        baseCol = mix(uColStem * 0.7, uColLeafHi, clamp(shade * 0.65, 0.0, 1.0));
+      }
+
+      vec3 lightDir = normalize(vec3(0.45, 0.82, 0.55));
+      float diff = 0.52 + 0.58 * abs(dot(nView, mat3(uView) * lightDir));
+      baseCol *= diff * shade * backDim;
+
+      float isLangMatch = (uHighlightLang >= 0.0 && abs(aMeta.x - uHighlightLang) < 0.25) ? 1.0 : 0.0;
+      float langDim = (uHighlightLang >= 0.0 && isLangMatch < 0.5) ? 0.22 : 1.0;
+
+      baseCol *= langDim;
+      baseCol += vec3(1.0, 0.90, 0.72) * (waveGlow * 0.98 + hoverGlow * 0.45 + isLangMatch * 0.75);
+
+      vColor = baseCol;
+      vGlow = clamp(fresnel * 0.5 + waveGlow * 1.45 + hoverGlow * 0.7 + isLangMatch * 0.95 + (shade > 1.05 ? 0.25 : 0.0), 0.0, 2.0);
+      vAlpha = clamp((0.68 + 0.32 * shade) * langDim + waveGlow * 0.35 + isLangMatch * 0.4, 0.0, 1.0);
+    }
+    `;
+
+    const MAIN_FS = `#version 300 es
+    precision highp float;
+
+    in vec2 vUV;
+    in vec3 vColor;
+    in float vAlpha;
+    in float vGlow;
+    flat in int vId;
+
+    uniform sampler2D uAtlas;
+    uniform float uPickMode;
+
+    out vec4 fragColor;
+
+    void main() {
+      if (uPickMode > 0.5) {
+        fragColor = vec4(
+          float(vId & 255) / 255.0,
+          float((vId >> 8) & 255) / 255.0,
+          float((vId >> 16) & 255) / 255.0,
+          1.0
+        );
+        return;
+      }
+
+      float texA = texture(uAtlas, vUV).a;
+      if (texA < 0.20) discard;
+
+      vec3 col = vColor * (1.05 + vGlow * 0.38);
+      fragColor = vec4(col, texA * vAlpha);
+    }
+    `;
+
+    const POST_VS = `#version 300 es
+    precision highp float;
+    out vec2 vUV;
+    void main() {
+      vec2 p = vec2((gl_VertexID & 1) << 2, (gl_VertexID & 2) << 1) - 1.0;
+      vUV = p * 0.5 + 0.5;
+      gl_Position = vec4(p, 0.0, 1.0);
+    }`;
+
+    const BRIGHT_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUV;
+    uniform sampler2D uTex;
+    out vec4 outColor;
+    void main() {
+      vec4 c = texture(uTex, vUV);
+      float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      float weight = smoothstep(0.28, 0.92, lum);
+      outColor = vec4(c.rgb * weight * 1.15, 1.0);
+    }`;
+
+    const BLUR_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUV;
+    uniform sampler2D uTex;
+    uniform vec2 uDir;
+    out vec4 outColor;
+    void main() {
+      vec3 sum = texture(uTex, vUV).rgb * 0.227027;
+      vec2 o1 = uDir * 1.384615;
+      vec2 o2 = uDir * 3.230769;
+      sum += texture(uTex, vUV + o1).rgb * 0.316216;
+      sum += texture(uTex, vUV - o1).rgb * 0.316216;
+      sum += texture(uTex, vUV + o2).rgb * 0.070270;
+      sum += texture(uTex, vUV - o2).rgb * 0.070270;
+      outColor = vec4(sum, 1.0);
+    }`;
+
+    const COMPOSITE_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUV;
+    uniform sampler2D uScene;
+    uniform sampler2D uBloom;
+    uniform vec3 uAccent;
+    out vec4 outColor;
+    void main() {
+      vec4 scene = texture(uScene, vUV);
+      vec3 bloom = texture(uBloom, vUV).rgb;
+      vec2 d = vUV - vec2(0.5, 0.45);
+      float radial = exp(-dot(d, d) * 3.4);
+      vec3 bg = mix(vec3(0.0, 0.0, 0.0), uAccent * 0.085, radial);
+      vec3 col = bg * (1.0 - scene.a) + scene.rgb + bloom * 0.62;
+      col = col / (1.0 + col * 0.18);
+      outColor = vec4(col, 1.0);
+    }`;
+
+    const STARS_VS = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec4 aStar;
+    uniform mat4 uView;
+    uniform mat4 uProj;
+    uniform float uTime;
+    out float vAlpha;
+    void main() {
+      vec3 p = aStar.xyz;
+      p.y += sin(uTime * 0.35 + aStar.w * 20.0) * 0.08;
+      p.x += cos(uTime * 0.28 + aStar.w * 15.0) * 0.08;
+      gl_Position = uProj * uView * vec4(p, 1.0);
+      gl_PointSize = 1.6 + 2.2 * fract(aStar.w * 17.3);
+      vAlpha = 0.2 + 0.55 * (0.5 + 0.5 * sin(uTime * 1.4 + aStar.w * 31.0));
+    }`;
+
+    const STARS_FS = `#version 300 es
+    precision highp float;
+    in float vAlpha;
+    uniform vec3 uAccent;
+    out vec4 outColor;
+    void main() {
+      vec2 c = gl_PointCoord - 0.5;
+      float r = length(c) * 2.0;
+      if (r > 1.0) discard;
+      float falloff = pow(1.0 - r, 2.0);
+      outColor = vec4(mix(vec3(1.0), uAccent, 0.35), falloff * vAlpha);
+    }`;
+
+    const mainProg = createProgram(MAIN_VS, MAIN_FS);
+    const brightProg = createProgram(POST_VS, BRIGHT_FS);
+    const blurProg = createProgram(POST_VS, BLUR_FS);
+    const compProg = createProgram(POST_VS, COMPOSITE_FS);
+    const starsProg = createProgram(STARS_VS, STARS_FS);
+
+    // =========================================================================
+    // 4. Multi-Script Texture Atlas Generator
+    // =========================================================================
+    const maxTexSize = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    const atlasW = maxTexSize >= 4096 ? 4096 : 2048;
+    const atlasH = maxTexSize >= 4096 ? 4096 : 2048;
+    const COLS = 5;
+    const ROWS = Math.ceil(LANGUAGES.length / COLS);
+    const CELL_W = Math.floor(atlasW / COLS);
+    const CELL_H = Math.floor(atlasH / ROWS);
+
+    const atlasCanvas = document.createElement("canvas");
+    atlasCanvas.width = atlasW;
+    atlasCanvas.height = atlasH;
+    const actx = atlasCanvas.getContext("2d");
+
+    const atlasTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const FONT_STACK = `"SF Pro Text", "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans", "Malgun Gothic", "Kohinoor Devanagari", "Noto Sans", system-ui, sans-serif`;
+
+    let langMetrics = [];
+
+    function rebuildAtlas(targetName) {
+      actx.clearRect(0, 0, atlasW, atlasH);
+      actx.textBaseline = "middle";
+      actx.textAlign = "left";
+      actx.fillStyle = "#ffffff";
+
+      const baseFontSize = Math.floor(CELL_H * 0.56);
+      const padX = 10;
+      const maxDrawW = CELL_W - padX * 2;
+      langMetrics = new Array(LANGUAGES.length);
+
+      for (let i = 0; i < LANGUAGES.length; i++) {
+        const entry = LANGUAGES[i];
+        const fullText = formatLovePhrase(entry, targetName);
+        const col = i % COLS;
+        const row = Math.floor(i / COLS);
+        const x0 = col * CELL_W;
+        const y0 = row * CELL_H;
+
+        let fontSize = baseFontSize;
+        actx.font = `600 ${fontSize}px ${FONT_STACK}`;
+        let measured = actx.measureText(fullText).width;
+
+        if (measured > maxDrawW && measured > 0) {
+          fontSize = Math.max(12, Math.floor(fontSize * (maxDrawW / measured)));
+          actx.font = `600 ${fontSize}px ${FONT_STACK}`;
+          measured = actx.measureText(fullText).width;
+        }
+
+        const drawW = Math.min(maxDrawW, Math.max(18, Math.ceil(measured) + 6));
+        const cy = y0 + CELL_H * 0.52;
+
+        actx.shadowColor = "rgba(255, 255, 255, 0.35)";
+        actx.shadowBlur = 2.5;
+        actx.fillText(fullText, x0 + padX, cy, maxDrawW);
+        actx.shadowBlur = 0;
+
+        langMetrics[i] = {
+          u0: (x0 + padX - 2) / atlasW,
+          v0: (y0 + 3) / atlasH,
+          u1: (x0 + padX + drawW) / atlasW,
+          v1: (y0 + CELL_H - 3) / atlasH,
+          aspect: drawW / (CELL_H - 6),
+          fullText
+        };
+      }
+
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
+    // =========================================================================
+    // 5. Parametric 3D Rose Geometry + Hidden English Target Placement
+    // =========================================================================
+    let rngState = 133742;
+    function rand() {
+      rngState = (rngState * 1664525 + 1013904223) >>> 0;
+      return rngState / 4294967296;
+    }
+
+    // Pick random non-English language (1..124) for background rose sentences
+    function randomNonEnglishLang() {
+      return 1 + Math.floor(rand() * (LANGUAGES.length - 1));
+    }
+
+    let instanceLangIds = [];
+    let instanceCenters = [];
+    let instanceBaseHeights = [];
+    let englishTargets = []; // { idx, pos: [x,y,z], yawHint }
+    let totalInstances = 0;
+
+    const FLOATS_PER_INST = 19;
+    let instanceData = null;
+
+    function buildRoseGeometry() {
+      rngState = 20260214;
+      const items = [];
+      englishTargets = [];
+
+      // Curated outer/upper petal spots so the hidden English phrases are exposed & legible
+      const TARGET_PETALS = new Set();
+      for (let p = 24; p < 48; p++) TARGET_PETALS.add(p);
+      const petalTargetPlaced = new Set();
+
+      function pushPhrase(cx, cy, cz, rx, ry, rz, ux, uy, uz, height, langIdx, partVal, shade) {
+        const seed = rand();
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        const uLen = Math.hypot(ux, uy, uz) || 1;
+        items.push({
+          cx, cy, cz,
+          rx: rx / rLen, ry: ry / rLen, rz: rz / rLen,
+          ux: ux / uLen, uy: uy / uLen, uz: uz / uLen,
+          height,
+          langIdx,
+          partVal,
+          shade,
+          seed
+        });
+        return items.length - 1;
+      }
+
+      function evalPetal(pIdx, numPetals, u, v) {
+        const t = pIdx / (numPetals - 1);
+        const goldenAngle = 2.399963229728653;
+        const theta = pIdx * goldenAngle + Math.sin(pIdx * 1.9) * 0.08;
+
+        const rBase = 0.03 + 0.31 * Math.pow(t, 1.15);
+        const yBase = 0.42 - 0.48 * Math.pow(t, 1.3);
+
+        const widthScale = 0.30 + 1.12 * Math.pow(t, 0.72);
+        const lengthScale = 0.46 + 1.02 * Math.pow(t, 0.64);
+
+        const wEnv = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.68)), 0.74) * (1.0 - 0.07 * Math.pow(v, 4.0));
+        const openAngle = 0.14 + 1.24 * Math.pow(t, 0.86);
+
+        const arcSpan = 1.18 - 0.28 * t;
+        const psi = u * arcSpan * wEnv;
+        const cupR = 0.28 + 0.78 * widthScale;
+
+        const localX = cupR * Math.sin(psi);
+        const localCupZ = cupR * (Math.cos(psi) - 1.0) * 0.65;
+
+        const tipCurl = Math.pow(Math.max(0, v - 0.62) / 0.38, 2.0) * (0.14 + 0.34 * t);
+        const ruffle = 0.038 * Math.sin(u * 5.2 + pIdx * 1.7) * Math.pow(v, 1.7) * (0.3 + 0.7 * t);
+
+        const radialDist = v * lengthScale * Math.sin(openAngle) + tipCurl * 0.75 + localCupZ * (-Math.sin(openAngle));
+        const vertHeight = v * lengthScale * Math.cos(openAngle) - tipCurl * 0.52 + ruffle;
+        const budInward = (1.0 - t) * Math.pow(v, 2.2) * 0.12;
+
+        const rTotal = rBase + radialDist - budInward;
+        const y = yBase + vertHeight;
+
+        const cT = Math.cos(theta);
+        const sT = Math.sin(theta);
+
+        const wx = sT * rTotal + cT * localX;
+        const wz = cT * rTotal - sT * localX;
+        return [wx, y, wz];
+      }
+
+      // ---- A. 48 Layered Rose Petals ----
+      const NUM_PETALS = 48;
+      for (let p = 0; p < NUM_PETALS; p++) {
+        const t = p / (NUM_PETALS - 1);
+        const rows = Math.round(19 + 16 * Math.pow(t, 0.65));
+        const targetRow = Math.round(rows * 0.85);
+
+        for (let r = 1; r <= rows; r++) {
+          const vBase = r / (rows + 0.5);
+          const wEnv = Math.pow(Math.sin(Math.PI * Math.pow(vBase, 0.68)), 0.74);
+          const cols = Math.max(4, Math.round((8 + 20 * t) * wEnv));
+          const targetCols = p >= 38
+            ? new Set([Math.floor(cols * 0.28), Math.floor(cols * 0.68)])
+            : new Set([Math.floor(cols * 0.5)]);
+
+          for (let c = 0; c < cols; c++) {
+            const uNorm = cols === 1 ? 0 : (c / (cols - 1)) * 2.0 - 1.0;
+            const u = uNorm * 0.90 + (rand() - 0.5) * 0.05;
+            const v = Math.min(0.988, Math.max(0.04, vBase + (rand() - 0.5) * (0.45 / rows)));
+
+            const pt = evalPetal(p, NUM_PETALS, u, v);
+            const eps = 0.012;
+            const ptU = evalPetal(p, NUM_PETALS, u + eps, v);
+            const ptV = evalPetal(p, NUM_PETALS, u, v + eps);
+
+            let rx = ptU[0] - pt[0], ry = ptU[1] - pt[1], rz = ptU[2] - pt[2];
+            let ux = ptV[0] - pt[0], uy = ptV[1] - pt[1], uz = ptV[2] - pt[2];
+
+            const tilt = u * 0.18 + (rand() - 0.5) * 0.12;
+            const cr = Math.cos(tilt), sr = Math.sin(tilt);
+            const trx = rx * cr + ux * sr, try_ = ry * cr + uy * sr, trz = rz * cr + uz * sr;
+            const tux = ux * cr - rx * sr, tuy = uy * cr - ry * sr, tuz = uz * cr - rz * sr;
+
+            const edgeBoost = Math.pow(v, 1.3) * 0.45 + Math.pow(Math.abs(u), 2.0) * 0.25;
+            const innerAO = 0.42 + 0.58 * Math.pow(t, 0.55);
+            const shade = innerAO * (0.68 + edgeBoost);
+
+            let qHeight = (0.028 + 0.018 * t) * (0.85 + 0.3 * rand()) * (1.0 - 0.18 * Math.pow(Math.abs(u), 3.0));
+            let langIdx = randomNonEnglishLang();
+
+            // Place hidden English sentences on exposed upper petal lips where nothing occludes them
+            const isTargetSpot = TARGET_PETALS.has(p) && r === targetRow && targetCols.has(c);
+            if (isTargetSpot) {
+              petalTargetPlaced.add(p);
+              langIdx = 0; // English
+              qHeight = Math.max(qHeight, 0.055);
+            }
+
+            const partVal = Math.min(1.0, 0.12 * (1.0 - t) + 0.48 * t + 0.46 * v);
+            const idx = pushPhrase(pt[0], pt[1], pt[2], trx, try_, trz, tux, tuy, tuz, qHeight, langIdx, partVal, isTargetSpot ? Math.max(shade, 1.32) : shade);
+
+            if (isTargetSpot) {
+              englishTargets.push({ idx, pos: [pt[0], pt[1], pt[2]], petal: p });
+            }
+
+            if (!isTargetSpot && v > 0.76 && rand() < 0.72) {
+              const langIdx2 = randomNonEnglishLang();
+              pushPhrase(
+                pt[0] * 1.004, pt[1] + 0.004, pt[2] * 1.004,
+                trx, try_, trz, tux, tuy, tuz,
+                qHeight * 0.88, langIdx2, Math.min(1.0, partVal + 0.12), shade * 1.16
+              );
+            }
+          }
+        }
+      }
+
+      // ---- B. 5 Green Calyx Sepals ----
+      for (let s = 0; s < 5; s++) {
+        const angle = (s / 5) * Math.PI * 2 + 0.3;
+        const cA = Math.cos(angle), sA = Math.sin(angle);
+        for (let r = 1; r <= 12; r++) {
+          const v = r / 12.5;
+          const w = Math.sin(Math.PI * Math.pow(v, 0.6)) * (1.0 - v * 0.45) * 0.24;
+          const cols = Math.max(3, Math.round(9 * (1.0 - v * 0.45)));
+          for (let c = 0; c < cols; c++) {
+            const u = cols === 1 ? 0 : ((c / (cols - 1)) * 2 - 1) * 0.85;
+            const rad = 0.14 + v * 0.64;
+            const drop = -0.14 - Math.pow(v, 1.5) * 0.28 + Math.sin(v * Math.PI) * 0.06;
+            const px = sA * rad + cA * u * w;
+            const pz = cA * rad - sA * u * w;
+            const py = drop;
+            pushPhrase(
+              px, py, pz,
+              sA * 0.7 + cA * 0.3, -0.35, cA * 0.7 - sA * 0.3,
+              cA, 0.3, -sA,
+              0.030, randomNonEnglishLang(), 2.0, 0.75 + 0.4 * v
+            );
+          }
+        }
+      }
+
+      // ---- C. Curved Green Stem ----
+      function stemCenter(s) {
+        const y = -0.08 - s * 1.78;
+        const x = Math.sin(s * 2.6) * 0.11 - s * 0.06;
+        const z = Math.cos(s * 2.1) * 0.05 - 0.05;
+        return [x, y, z];
+      }
+
+      const STEM_RINGS = 110;
+      for (let i = 0; i < STEM_RINGS; i++) {
+        const s = i / (STEM_RINGS - 1);
+        const c0 = stemCenter(s);
+        const c1 = stemCenter(Math.min(1, s + 0.015));
+        const tx = c1[0] - c0[0], ty = c1[1] - c0[1], tz = c1[2] - c0[2];
+        const radius = 0.058 + (1.0 - s) * 0.014;
+        const perRing = 14;
+        for (let k = 0; k < perRing; k++) {
+          const ang = (k / perRing) * Math.PI * 2 + s * 6.5;
+          const nx = Math.cos(ang), nz = Math.sin(ang);
+          const px = c0[0] + nx * radius;
+          const py = c0[1];
+          const pz = c0[2] + nz * radius;
+          const rx = -nz * 0.7 + tx * 2.5, ry = ty * 2.5, rz = nx * 0.7 + tz * 2.5;
+          pushPhrase(px, py, pz, rx, ry, rz, -nz, 0.35, nx, 0.027, randomNonEnglishLang(), 3.0, 0.75 + 0.35 * (0.5 + 0.5 * nx));
+        }
+      }
+
+      // ---- D. 3 Lush Rose Leaves ----
+      const LEAF_SPECS = [
+        { s: 0.26, yaw: -0.75, pitch: 0.35, scale: 1.05 },
+        { s: 0.44, yaw:  1.15, pitch: 0.25, scale: 0.92 },
+        { s: 0.62, yaw: -1.95, pitch: 0.20, scale: 0.80 }
+      ];
+
+      for (const spec of LEAF_SPECS) {
+        const origin = stemCenter(spec.s);
+        const cY = Math.cos(spec.yaw), sY = Math.sin(spec.yaw);
+        const rows = 28;
+        for (let r = 1; r <= rows; r++) {
+          const v = r / (rows + 0.4);
+          const serration = 1.0 + 0.06 * Math.sin(v * 28.0);
+          const wEnv = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.66)), 0.78) * 0.44 * spec.scale * serration;
+          const cols = Math.max(3, Math.round(13 * Math.sin(Math.PI * v)));
+          for (let c = 0; c < cols; c++) {
+            const u = cols === 1 ? 0 : ((c / (cols - 1)) * 2 - 1) * 0.88;
+            const localDist = (0.08 + v * 0.96) * spec.scale;
+            const localSide = u * wEnv;
+            const droop = -Math.pow(v, 1.8) * 0.22 * spec.scale + Math.abs(u) * 0.05 + v * spec.pitch * 0.35;
+
+            const px = origin[0] + cY * localDist - sY * localSide;
+            const py = origin[1] + droop;
+            const pz = origin[2] + sY * localDist + cY * localSide;
+
+            const vxDir = cY * 0.8 - sY * (u * 0.5);
+            const vzDir = sY * 0.8 + cY * (u * 0.5);
+            const leafShade = 0.62 + 0.55 * v + 0.2 * Math.abs(u);
+            pushPhrase(
+              px, py, pz,
+              vxDir, 0.12 - v * 0.25, vzDir,
+              -sY, 0.5, cY,
+              0.030, randomNonEnglishLang(), 2.0, leafShade
+            );
+          }
+        }
+      }
+
+      totalInstances = items.length;
+      instanceData = new Float32Array(totalInstances * FLOATS_PER_INST);
+      instanceLangIds = new Uint16Array(totalInstances);
+      instanceCenters = new Float32Array(totalInstances * 3);
+      instanceBaseHeights = new Float32Array(totalInstances);
+
+      for (let i = 0; i < totalInstances; i++) {
+        const it = items[i];
+        const o = i * FLOATS_PER_INST;
+        instanceLangIds[i] = it.langIdx;
+        instanceCenters[i * 3] = it.cx;
+        instanceCenters[i * 3 + 1] = it.cy;
+        instanceCenters[i * 3 + 2] = it.cz;
+        instanceBaseHeights[i] = it.height;
+
+        instanceData[o + 0] = it.cx;
+        instanceData[o + 1] = it.cy;
+        instanceData[o + 2] = it.cz;
+        instanceData[o + 3] = it.rx;
+        instanceData[o + 4] = it.ry;
+        instanceData[o + 5] = it.rz;
+        instanceData[o + 6] = it.ux;
+        instanceData[o + 7] = it.uy;
+        instanceData[o + 8] = it.uz;
+        instanceData[o + 10] = it.height;
+        instanceData[o + 15] = it.langIdx;
+        instanceData[o + 16] = it.partVal;
+        instanceData[o + 17] = it.shade;
+        instanceData[o + 18] = it.seed;
+      }
+    }
+
+    function syncAtlasMetricsToInstances() {
+      for (let i = 0; i < totalInstances; i++) {
+        const o = i * FLOATS_PER_INST;
+        const m = langMetrics[instanceLangIds[i]];
+        const h = instanceBaseHeights[i];
+        const aspect = Math.min(5.2, Math.max(1.5, m.aspect));
+        instanceData[o + 9] = h * aspect;
+        instanceData[o + 10] = h;
+        instanceData[o + 11] = m.u0;
+        instanceData[o + 12] = m.v0;
+        instanceData[o + 13] = m.u1;
+        instanceData[o + 14] = m.v1;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, instVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, instanceData, gl.DYNAMIC_DRAW);
+    }
+
+    // =========================================================================
+    // 6. Buffers, VAOs, and FBOs
+    // =========================================================================
+    const quadVerts = new Float32Array([
+      -0.5, -0.5,  0.5, -0.5,  0.5,  0.5,
+      -0.5, -0.5,  0.5,  0.5, -0.5,  0.5
+    ]);
+
+    const mainVAO = gl.createVertexArray();
+    gl.bindVertexArray(mainVAO);
+
+    const quadVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    const instVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instVBO);
+    const stride = FLOATS_PER_INST * 4;
+    const attrSpecs = [
+      [1, 3, 0],
+      [2, 3, 12],
+      [3, 3, 24],
+      [4, 2, 36],
+      [5, 4, 44],
+      [6, 4, 60]
+    ];
+    for (const [loc, size, offset] of attrSpecs) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    gl.bindVertexArray(null);
+
+    const STAR_COUNT = 420;
+    const starData = new Float32Array(STAR_COUNT * 4);
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const r = 2.6 + Math.random() * 6.5;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      starData[i * 4 + 0] = r * Math.sin(ph) * Math.cos(th);
+      starData[i * 4 + 1] = r * Math.cos(ph);
+      starData[i * 4 + 2] = r * Math.sin(ph) * Math.sin(th);
+      starData[i * 4 + 3] = Math.random();
+    }
+    const starsVAO = gl.createVertexArray();
+    gl.bindVertexArray(starsVAO);
+    const starsVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, starsVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+
+    const emptyVAO = gl.createVertexArray();
+
+    function makeFBO(w, h, withDepth) {
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+      let depthRB = null;
+      if (withDepth) {
+        depthRB = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthRB);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRB);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { fbo, tex, depthRB, w, h };
+    }
+
+    let sceneFBO = null, bloomFBO1 = null, bloomFBO2 = null, pickFBO = null;
+    let cw = 1, ch = 1;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = Math.max(1, Math.floor(window.innerWidth * dpr));
+      ch = Math.max(1, Math.floor(window.innerHeight * dpr));
+      canvas.width = cw;
+      canvas.height = ch;
+
+      const bw = Math.max(64, Math.floor(cw * 0.28));
+      const bh = Math.max(64, Math.floor(ch * 0.28));
+
+      for (const old of [sceneFBO, bloomFBO1, bloomFBO2, pickFBO]) {
+        if (!old) continue;
+        gl.deleteFramebuffer(old.fbo);
+        gl.deleteTexture(old.tex);
+        if (old.depthRB) gl.deleteRenderbuffer(old.depthRB);
+      }
+      sceneFBO = makeFBO(cw, ch, true);
+      bloomFBO1 = makeFBO(bw, bh, false);
+      bloomFBO2 = makeFBO(bw, bh, false);
+      pickFBO = makeFBO(Math.max(1, Math.floor(cw * 0.5)), Math.max(1, Math.floor(ch * 0.5)), true);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    // =========================================================================
+    // 7. Matrix Math & Camera State
+    // =========================================================================
+    function mat4Perspective(fov, aspect, near, far) {
+      const f = 1.0 / Math.tan(fov * 0.5);
+      const nf = 1.0 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function mat4ViewOrbit(yaw, pitch, dist, panX, panY) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+      const tx = panX;
+      const ty = -0.18 + panY;
+      const tz = 0;
+
+      const camX = tx + dist * cp * sy;
+      const camY = ty + dist * sp;
+      const camZ = tz + dist * cp * cy;
+
+      let fx = tx - camX, fy = ty - camY, fz = tz - camZ;
+      const fLen = Math.hypot(fx, fy, fz) || 1;
+      fx /= fLen; fy /= fLen; fz /= fLen;
+
+      let rx = -fz, ry = 0, rz = fx;
+      const rLen = Math.hypot(rx, ry, rz) || 1;
+      rx /= rLen; rz /= rLen;
+
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+
+      return new Float32Array([
+        rx, ux, -fx, 0,
+        ry, uy, -fy, 0,
+        rz, uz, -fz, 0,
+        -(rx * camX + ry * camY + rz * camZ),
+        -(ux * camX + uy * camY + uz * camZ),
+        (fx * camX + fy * camY + fz * camZ),
+        1
+      ]);
+    }
+
+    const cam = {
+      yaw: 0.35,
+      pitch: 0.44,
+      dist: 3.35,
+      panX: 0,
+      panY: 0,
+      targetYaw: 0.35,
+      targetPitch: 0.44,
+      targetDist: 3.35,
+      targetPanX: 0,
+      targetPanY: 0,
+      velYaw: 0,
+      velPitch: 0,
+      autoOrbit: true
+    };
+
+    const state = {
+      name: RECIPIENT_NAME,
+      paletteIdx: 0,
+      assembleStart: performance.now(),
+      scatterTarget: 0,
+      scatterVal: 0,
+      clickPos: [0, 0.3, 0],
+      clickTime: -10,
+      hoverWorld: [0, 0, 0],
+      hoverActive: 0,
+      highlightLang: -1,
+      selectedLang: -1,
+      attempts: 0,
+      solved: isExploreMode,
+      hintIdx: 0
+    };
+
+    // Build rose geometry & texture atlas with RECIPIENT_NAME
+    buildRoseGeometry();
+    rebuildAtlas(RECIPIENT_NAME);
+    syncAtlasMetricsToInstances();
+
+    // Update UI strings from constants
+    const counterTag = document.getElementById("counter-tag");
+    const heroTitle = document.getElementById("hero-title");
+    const langCountLabel = document.getElementById("lang-count-label");
+    const challengeTitle = document.getElementById("challenge-title");
+    const challengeStatus = document.getElementById("challenge-status");
+
+    counterTag.innerHTML = `I LOVE YOU &times; ${totalInstances.toLocaleString()}`;
+    heroTitle.innerHTML = `for <span>${escapeHtml(RECIPIENT_NAME)}</span>`;
+    langCountLabel.textContent = `${LANGUAGES.length} languages · one rose · pure text`;
+    document.getElementById("drawer-title").textContent = `${LANGUAGES.length} Languages of Love`;
+
+    if (isExploreMode) {
+      challengeTitle.textContent = `${SENDER_NAME}'s Rose for ${RECIPIENT_NAME}`;
+      challengeStatus.textContent = "Challenge completed — free explore unlocked";
+      challengeStatus.className = "challenge-status solved";
+      document.getElementById("btn-hint").style.display = "none";
+    } else {
+      challengeTitle.textContent = `Find "${formatLovePhrase(LANGUAGES[0], RECIPIENT_NAME)}" in English`;
+    }
+
+    // =========================================================================
+    // 8. GPU Picking (5x5 Neighborhood Support for Forgiving Click Detection)
+    // =========================================================================
+    function pickAtClientPos(clientX, clientY, viewMat, projMat, checkNeighborhood) {
+      const rect = canvas.getBoundingClientRect();
+      const nx = (clientX - rect.left) / rect.width;
+      const ny = 1.0 - (clientY - rect.top) / rect.height;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return -1;
+
+      const px = Math.min(pickFBO.w - 1, Math.max(0, Math.floor(nx * pickFBO.w)));
+      const py = Math.min(pickFBO.h - 1, Math.max(0, Math.floor(ny * pickFBO.h)));
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, pickFBO.fbo);
+      gl.viewport(0, 0, pickFBO.w, pickFBO.h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+
+      bindMainUniforms(viewMat, projMat, 1.0);
+      gl.bindVertexArray(mainVAO);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, totalInstances);
+      gl.bindVertexArray(null);
+
+      if (!checkNeighborhood) {
+        const pixel = new Uint8Array(4);
+        gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return (pixel[0] | (pixel[1] << 8) | (pixel[2] << 16)) - 1;
+      }
+
+      // Read a 9x9 pixel box around the click so near-hits on English text count reliably
+      const x0 = Math.max(0, px - 4);
+      const y0 = Math.max(0, py - 4);
+      const x1 = Math.min(pickFBO.w - 1, px + 4);
+      const y1 = Math.min(pickFBO.h - 1, py + 4);
+      const rw = x1 - x0 + 1;
+      const rh = y1 - y0 + 1;
+      const buf = new Uint8Array(rw * rh * 4);
+      gl.readPixels(x0, y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+      let centerId = -1;
+      for (let iy = 0; iy < rh; iy++) {
+        for (let ix = 0; ix < rw; ix++) {
+          const off = (iy * rw + ix) * 4;
+          const id = (buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16)) - 1;
+          if (x0 + ix === px && y0 + iy === py) centerId = id;
+          if (id >= 0 && id < totalInstances && instanceLangIds[id] === 0) {
+            return id; // Direct or near-exact English hit!
+          }
+        }
+      }
+      return centerId;
+    }
+
+    // =========================================================================
+    // 9. Pointer / Touch Controls & Detection Logic
+    // =========================================================================
+    let activePointers = new Map();
+    let dragMode = null;
+    let lastPos = { x: 0, y: 0 };
+    let movedDist = 0;
+    let lastPinchDist = 0;
+    let lastHoverCheck = 0;
+    let currentViewMat = new Float32Array(16);
+    let currentProjMat = new Float32Array(16);
+
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+    canvas.addEventListener("pointerdown", e => {
+      canvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+        lastPos = { x: e.clientX, y: e.clientY };
+        movedDist = 0;
+        canvas.classList.add("dragging");
+      } else if (activePointers.size === 2) {
+        dragMode = "pinch";
+        const pts = [...activePointers.values()];
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        lastPos = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      }
+    });
+
+    canvas.addEventListener("pointermove", e => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          const dx = e.clientX - lastPos.x;
+          const dy = e.clientY - lastPos.y;
+          movedDist += Math.hypot(dx, dy);
+          lastPos = { x: e.clientX, y: e.clientY };
+
+          if (dragMode === "orbit") {
+            const sens = 0.0065;
+            cam.targetYaw -= dx * sens;
+            cam.targetPitch = Math.max(-1.25, Math.min(1.38, cam.targetPitch + dy * sens));
+            cam.velYaw = -dx * sens * 0.45;
+            cam.velPitch = dy * sens * 0.45;
+          } else if (dragMode === "pan") {
+            const panScale = cam.dist * 0.0014;
+            cam.targetPanX -= dx * panScale;
+            cam.targetPanY += dy * panScale;
+          }
+        } else if (activePointers.size === 2) {
+          const pts = [...activePointers.values()];
+          const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) * 0.5;
+          const midY = (pts[0].y + pts[1].y) * 0.5;
+          if (lastPinchDist > 0) {
+            cam.targetDist = Math.max(0.85, Math.min(7.5, cam.targetDist * (lastPinchDist / Math.max(1, d))));
+          }
+          const panScale = cam.dist * 0.0014;
+          cam.targetPanX -= (midX - lastPos.x) * panScale;
+          cam.targetPanY += (midY - lastPos.y) * panScale;
+          lastPinchDist = d;
+          lastPos = { x: midX, y: midY };
+        }
+        return;
+      }
+
+      const now = performance.now();
+      if (now - lastHoverCheck > 65) {
+        lastHoverCheck = now;
+        const idx = pickAtClientPos(e.clientX, e.clientY, currentViewMat, currentProjMat, false);
+        if (idx >= 0 && idx < totalInstances) {
+          state.hoverActive = 1;
+          state.hoverWorld = [
+            instanceCenters[idx * 3],
+            instanceCenters[idx * 3 + 1],
+            instanceCenters[idx * 3 + 2]
+          ];
+          canvas.classList.add("hovering-phrase");
+        } else {
+          state.hoverActive = 0;
+          canvas.classList.remove("hovering-phrase");
+        }
+      }
+    });
+
+    function onPointerUp(e) {
+      const wasSingle = activePointers.size === 1;
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) {
+        canvas.classList.remove("dragging");
+        if (wasSingle && movedDist < 6) {
+          handleCanvasClick(e.clientX, e.clientY);
+        }
+        dragMode = null;
+      }
+    }
+
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      const factor = Math.exp(e.deltaY * 0.0011);
+      cam.targetDist = Math.max(0.85, Math.min(7.5, cam.targetDist * factor));
+    }, { passive: false });
+
+    function nearestEnglishDist(wx, wy, wz) {
+      let best = Infinity;
+      for (const t of englishTargets) {
+        const d = Math.hypot(wx - t.pos[0], wy - t.pos[1], wz - t.pos[2]);
+        if (d < best) best = d;
+      }
+      return best;
+    }
+
+    function handleCanvasClick(clientX, clientY) {
+      const idx = pickAtClientPos(clientX, clientY, currentViewMat, currentProjMat, true);
+      if (idx < 0 || idx >= totalInstances) {
+        state.clickPos = [0, 0.25, 0];
+        state.clickTime = performance.now() * 0.001;
+        return;
+      }
+
+      const wx = instanceCenters[idx * 3];
+      const wy = instanceCenters[idx * 3 + 1];
+      const wz = instanceCenters[idx * 3 + 2];
+      state.clickPos = [wx, wy, wz];
+      state.clickTime = performance.now() * 0.001;
+
+      const langIdx = instanceLangIds[idx];
+      state.selectedLang = langIdx;
+
+      if (langIdx === 0) {
+        // DETECTED: She found the English "I love you, [RECIPIENT_NAME]"!
+        if (!state.solved) {
+          state.attempts++;
+          state.solved = true;
+          try {
+            sessionStorage.setItem("valentine_solved", JSON.stringify({
+              solvedAt: Date.now(),
+              attempts: state.attempts,
+              sender: SENDER_NAME,
+              recipient: RECIPIENT_NAME
+            }));
+          } catch {}
+        }
+        state.highlightLang = 0;
+        cam.autoOrbit = false;
+        btnOrbit.classList.remove("active");
+
+        challengeTitle.textContent = "You found it!";
+        challengeStatus.textContent = `Solved in ${state.attempts} ${state.attempts === 1 ? "click" : "clicks"} — unlocking your reward...`;
+        challengeStatus.className = "challenge-status solved";
+
+        showPhraseCard(0, "Challenge complete! Redirecting to your reward...", true);
+        showToast("You found the English 'I love you'!");
+
+        setTimeout(() => {
+          window.location.href = `reward.html?verified=1&attempts=${state.attempts}`;
+        }, 1900);
+        return;
+      }
+
+      // Non-English sentence clicked: update Warm/Cold proximity detector
+      state.attempts++;
+      const dist = nearestEnglishDist(wx, wy, wz);
+      let clue = "";
+      if (dist < 0.32) {
+        clue = "🔥 Burning hot! You're right next to the English phrase — check adjacent petals!";
+        challengeStatus.className = "challenge-status hot";
+      } else if (dist < 0.58) {
+        clue = "🌸 Getting warmer! Zoom in and inspect the petals near here.";
+        challengeStatus.className = "challenge-status warm";
+      } else if (dist < 0.90) {
+        clue = "✨ Mildly warm — keep scanning nearby petals.";
+        challengeStatus.className = "challenge-status";
+      } else {
+        clue = "❄️ Cold — spin the rose to inspect another side of the bloom.";
+        challengeStatus.className = "challenge-status";
+      }
+
+      if (!state.solved) {
+        challengeStatus.textContent = `${clue} (Clicks: ${state.attempts})`;
+      }
+      showPhraseCard(langIdx, isExploreMode ? "" : clue, false);
+    }
+
+    // =========================================================================
+    // 10. UI Controls, Phrase Inspector & Language Explorer
+    // =========================================================================
+    const phraseCard = document.getElementById("phrase-card");
+    const btnHighlightLang = document.getElementById("btn-highlight-lang");
+    const btnClaim = document.getElementById("btn-claim");
+    const cardClue = document.getElementById("card-clue");
+
+    function showPhraseCard(langIdx, clueText, isEnglishWin) {
+      const entry = LANGUAGES[langIdx];
+      document.getElementById("card-lang").textContent = entry.lang;
+      document.getElementById("card-region").textContent = entry.region;
+      document.getElementById("card-phrase").textContent = formatLovePhrase(entry, RECIPIENT_NAME);
+      document.getElementById("card-sub").textContent = `${entry.native} · "${entry.roman}"`;
+
+      phraseCard.classList.toggle("found-english", !!isEnglishWin);
+      if (clueText) {
+        cardClue.style.display = "block";
+        cardClue.textContent = clueText;
+      } else {
+        cardClue.style.display = "none";
+      }
+
+      if (isEnglishWin) {
+        btnHighlightLang.style.display = "none";
+        btnClaim.style.display = "inline-flex";
+        btnClaim.href = `reward.html?verified=1&attempts=${state.attempts}`;
+      } else {
+        btnHighlightLang.style.display = "inline-flex";
+        btnClaim.style.display = "none";
+        btnHighlightLang.classList.toggle("active", state.highlightLang === langIdx);
+      }
+      phraseCard.classList.add("visible");
+    }
+
+    document.getElementById("close-card").addEventListener("click", () => {
+      phraseCard.classList.remove("visible");
+      if (!state.solved) state.highlightLang = -1;
+      btnHighlightLang.classList.remove("active");
+    });
+
+    btnHighlightLang.addEventListener("click", () => {
+      if (state.selectedLang < 0) return;
+      if (state.selectedLang === 0 && !state.solved) {
+        showToast("Find it on the rose first!");
+        return;
+      }
+      if (state.highlightLang === state.selectedLang) {
+        state.highlightLang = -1;
+        btnHighlightLang.classList.remove("active");
+      } else {
+        state.highlightLang = state.selectedLang;
+        btnHighlightLang.classList.add("active");
+      }
+      renderLangGrid(langSearchInput.value);
+    });
+
+    document.getElementById("btn-speak").addEventListener("click", () => {
+      if (state.selectedLang < 0 || !("speechSynthesis" in window)) {
+        showToast("Speech not available in this browser");
+        return;
+      }
+      const entry = LANGUAGES[state.selectedLang];
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(formatLovePhrase(entry, RECIPIENT_NAME));
+      if (entry.bcp) utter.lang = entry.bcp;
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    });
+
+    // Hint button: zooms straight to an exposed outer English petal and pulses a spotlight ripple
+    document.getElementById("btn-hint").addEventListener("click", () => {
+      const outerTargets = englishTargets.filter(t => t.petal >= 38);
+      const pool = outerTargets.length ? outerTargets : englishTargets;
+      if (pool.length === 0) return;
+      const target = pool[state.hintIdx % pool.length];
+      state.hintIdx++;
+      state.clickPos = target.pos;
+      state.clickTime = performance.now() * 0.001;
+
+      const targetYaw = Math.atan2(target.pos[0], target.pos[2]);
+      cam.autoOrbit = false;
+      btnOrbit.classList.remove("active");
+      cam.targetYaw = targetYaw;
+      cam.targetPitch = 0.62;
+      cam.targetDist = 1.65;
+      cam.targetPanX = 0;
+      cam.targetPanY = 0.12;
+
+      challengeStatus.textContent = "💡 Zoomed in on an outer petal — read where the light rippled!";
+      challengeStatus.className = "challenge-status warm";
+      showToast("Look right where the light pulsed ✨");
+    });
+
+    // Scatter button
+    const btnScatter = document.getElementById("btn-scatter");
+    function toggleScatter() {
+      state.scatterTarget = state.scatterTarget > 0.5 ? 0 : 1;
+      btnScatter.classList.toggle("active", state.scatterTarget > 0.5);
+    }
+    btnScatter.addEventListener("click", toggleScatter);
+
+    // Palette switcher
+    const btnPalette = document.getElementById("btn-palette");
+    const paletteLabel = document.getElementById("palette-label");
+    btnPalette.addEventListener("click", () => {
+      state.paletteIdx = (state.paletteIdx + 1) % PALETTES.length;
+      const pal = PALETTES[state.paletteIdx];
+      paletteLabel.textContent = pal.name;
+      document.documentElement.style.setProperty("--accent", pal.accent);
+    });
+
+    // Auto-orbit toggle
+    const btnOrbit = document.getElementById("btn-orbit");
+    btnOrbit.addEventListener("click", () => {
+      cam.autoOrbit = !cam.autoOrbit;
+      btnOrbit.classList.toggle("active", cam.autoOrbit);
+    });
+
+    // Reset camera
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      cam.targetYaw = 0.35;
+      cam.targetPitch = 0.44;
+      cam.targetDist = 3.35;
+      cam.targetPanX = 0;
+      cam.targetPanY = 0;
+      state.scatterTarget = 0;
+      if (!state.solved) state.highlightLang = -1;
+      btnScatter.classList.remove("active");
+      btnHighlightLang.classList.remove("active");
+    });
+
+    // Zen mode
+    function toggleZen(force) {
+      document.body.classList.toggle("ui-hidden", force);
+    }
+    document.getElementById("btn-zen").addEventListener("click", () => toggleZen(true));
+    document.getElementById("btn-unzen").addEventListener("click", () => toggleZen(false));
+
+    window.addEventListener("keydown", e => {
+      if (document.activeElement === langSearchInput) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        toggleScatter();
+      } else if (e.key === "h" || e.key === "H") {
+        toggleZen();
+      } else if (e.key === "Escape") {
+        drawerBackdrop.classList.remove("open");
+      }
+    });
+
+    // Language Explorer Modal (prevents highlighting English until challenge is solved)
+    const drawerBackdrop = document.getElementById("drawer-backdrop");
+    const langGrid = document.getElementById("lang-grid");
+    const langSearchInput = document.getElementById("lang-search");
+
+    function renderLangGrid(filter = "") {
+      const q = filter.trim().toLowerCase();
+      langGrid.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < LANGUAGES.length; i++) {
+        const entry = LANGUAGES[i];
+        const phrase = formatLovePhrase(entry, RECIPIENT_NAME);
+        if (q && !(
+          entry.lang.toLowerCase().includes(q) ||
+          entry.native.toLowerCase().includes(q) ||
+          entry.roman.toLowerCase().includes(q) ||
+          entry.region.toLowerCase().includes(q) ||
+          phrase.toLowerCase().includes(q)
+        )) continue;
+
+        const isLockedEnglish = (i === 0 && !state.solved);
+        const btn = document.createElement("button");
+        btn.className = "lang-item"
+          + (state.highlightLang === i ? " highlighted" : "")
+          + (isLockedEnglish ? " locked" : "");
+        btn.innerHTML = `
+          <div class="lang-item-top"><span>${escapeHtml(entry.lang)}</span><span>${isLockedEnglish ? "🔒 Target" : escapeHtml(entry.region)}</span></div>
+          <div class="lang-item-phrase">${escapeHtml(phrase)}</div>
+          <div class="lang-item-roman">${escapeHtml(entry.roman)}</div>
+        `;
+        btn.addEventListener("click", () => {
+          if (isLockedEnglish) {
+            showToast("No cheating 😉 Find 'I love you' on the rose petals!");
+            return;
+          }
+          state.selectedLang = i;
+          state.highlightLang = state.highlightLang === i ? -1 : i;
+          showPhraseCard(i, "", false);
+          drawerBackdrop.classList.remove("open");
+          state.clickPos = [0, 0.25, 0];
+          state.clickTime = performance.now() * 0.001;
+        });
+        frag.appendChild(btn);
+      }
+      langGrid.appendChild(frag);
+    }
+
+    document.getElementById("btn-languages").addEventListener("click", () => {
+      renderLangGrid(langSearchInput.value);
+      drawerBackdrop.classList.add("open");
+      setTimeout(() => langSearchInput.focus(), 60);
+    });
+    document.getElementById("close-drawer").addEventListener("click", () => drawerBackdrop.classList.remove("open"));
+    drawerBackdrop.addEventListener("click", e => {
+      if (e.target === drawerBackdrop) drawerBackdrop.classList.remove("open");
+    });
+    langSearchInput.addEventListener("input", e => renderLangGrid(e.target.value));
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+    }
+
+    // =========================================================================
+    // 11. Render Loop
+    // =========================================================================
+    function bindMainUniforms(viewMat, projMat, pickMode) {
+      const now = performance.now() * 0.001;
+      const assemble = Math.min(1, Math.max(0, (performance.now() - state.assembleStart) / 1850));
+      const assembleEased = 1 - Math.pow(1 - assemble, 3);
+      const pal = PALETTES[state.paletteIdx];
+
+      gl.useProgram(mainProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, "uView"), false, viewMat);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, "uProj"), false, projMat);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uTime"), now);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uAssemble"), assembleEased);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uScatter"), state.scatterVal);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uClickPos"), state.clickPos);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uClickAge"), now - state.clickTime);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uHoverWorld"), state.hoverWorld);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uHoverActive"), state.hoverActive);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uHighlightLang"), state.highlightLang);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColInner"), pal.inner);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColMid"), pal.mid);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColEdge"), pal.edge);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColLeaf"), pal.leaf);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColLeafHi"), pal.leafHi);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, "uColStem"), pal.stem);
+      gl.uniform1f(gl.getUniformLocation(mainProg, "uPickMode"), pickMode);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.uniform1i(gl.getUniformLocation(mainProg, "uAtlas"), 0);
+    }
+
+    let lastFrame = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastFrame) * 0.001);
+      lastFrame = now;
+
+      if (activePointers.size === 0) {
+        if (cam.autoOrbit) cam.targetYaw += dt * 0.19;
+        cam.targetYaw += cam.velYaw;
+        cam.targetPitch = Math.max(-1.25, Math.min(1.38, cam.targetPitch + cam.velPitch));
+        cam.velYaw *= 0.90;
+        cam.velPitch *= 0.90;
+      }
+
+      const lerp = 1 - Math.exp(-10 * dt);
+      cam.yaw += (cam.targetYaw - cam.yaw) * lerp;
+      cam.pitch += (cam.targetPitch - cam.pitch) * lerp;
+      cam.dist += (cam.targetDist - cam.dist) * lerp;
+      cam.panX += (cam.targetPanX - cam.panX) * lerp;
+      cam.panY += (cam.targetPanY - cam.panY) * lerp;
+
+      state.scatterVal += (state.scatterTarget - state.scatterVal) * (1 - Math.exp(-4.5 * dt));
+
+      currentViewMat = mat4ViewOrbit(cam.yaw, cam.pitch, cam.dist, cam.panX, cam.panY);
+      currentProjMat = mat4Perspective(0.72, cw / ch, 0.1, 40.0);
+
+      const pal = PALETTES[state.paletteIdx];
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fbo);
+      gl.viewport(0, 0, cw, ch);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.useProgram(starsProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(starsProg, "uView"), false, currentViewMat);
+      gl.uniformMatrix4fv(gl.getUniformLocation(starsProg, "uProj"), false, currentProjMat);
+      gl.uniform1f(gl.getUniformLocation(starsProg, "uTime"), now * 0.001);
+      gl.uniform3fv(gl.getUniformLocation(starsProg, "uAccent"), pal.mid);
+      gl.bindVertexArray(starsVAO);
+      gl.drawArrays(gl.POINTS, 0, STAR_COUNT);
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      bindMainUniforms(currentViewMat, currentProjMat, 0.0);
+      gl.bindVertexArray(mainVAO);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, totalInstances);
+
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(emptyVAO);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO1.fbo);
+      gl.viewport(0, 0, bloomFBO1.w, bloomFBO1.h);
+      gl.useProgram(brightProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+      gl.uniform1i(gl.getUniformLocation(brightProg, "uTex"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      for (let pass = 0; pass < 2; pass++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO2.fbo);
+        gl.useProgram(blurProg);
+        gl.bindTexture(gl.TEXTURE_2D, bloomFBO1.tex);
+        gl.uniform1i(gl.getUniformLocation(blurProg, "uTex"), 0);
+        gl.uniform2f(gl.getUniformLocation(blurProg, "uDir"), 1.35 / bloomFBO1.w, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO1.fbo);
+        gl.bindTexture(gl.TEXTURE_2D, bloomFBO2.tex);
+        gl.uniform2f(gl.getUniformLocation(blurProg, "uDir"), 0, 1.35 / bloomFBO1.h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.useProgram(compProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+      gl.uniform1i(gl.getUniformLocation(compProg, "uScene"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, bloomFBO1.tex);
+      gl.uniform1i(gl.getUniformLocation(compProg, "uBloom"), 1);
+      gl.uniform3fv(gl.getUniformLocation(compProg, "uAccent"), pal.mid);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.bindVertexArray(null);
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

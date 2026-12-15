@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Application Approved!</title>
+  <script src="config.js"></script>
+  <style>
+    :root {
+      --bg: #040207;
+      --accent: #ff5ca8;
+      --green: #4ade80;
+      --gold: #fbbf24;
+      --glass: rgba(15, 10, 20, 0.80);
+      --border: rgba(255, 92, 168, 0.34);
+      --text: #fbf8fc;
+      --muted: rgba(251, 248, 252, 0.68);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      background: radial-gradient(circle at 50% 30%, #21071b 0%, #09030c 54%, #020104 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .page {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 28px 20px;
+    }
+
+    .cert-card {
+      position: relative;
+      width: min(620px, 100%);
+      padding: 38px 34px 32px;
+      border-radius: 28px;
+      background: var(--glass);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.78),
+        0 0 80px rgba(255, 92, 168, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      animation: cardIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+      overflow: hidden;
+    }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(24px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Animated Ink Stamp */
+    .stamp {
+      position: absolute;
+      top: 26px;
+      right: 26px;
+      padding: 8px 18px;
+      border: 3px solid var(--green);
+      border-radius: 10px;
+      color: var(--green);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      transform: rotate(-12deg) scale(1);
+      box-shadow: 0 0 24px rgba(74, 222, 128, 0.25), inset 0 0 12px rgba(74, 222, 128, 0.14);
+      animation: stampSlam 0.65s 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28) both;
+    }
+
+    @keyframes stampSlam {
+      0% { opacity: 0; transform: rotate(-20deg) scale(2.8); }
+      70% { opacity: 1; transform: rotate(-10deg) scale(0.92); }
+      100% { opacity: 1; transform: rotate(-12deg) scale(1); }
+    }
+
+    .doc-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: clamp(24px, 4.4vw, 35px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      margin-bottom: 12px;
+      padding-right: 110px;
+    }
+
+    h1 .accent {
+      color: var(--accent);
+      text-shadow: 0 0 24px rgba(255, 92, 168, 0.5);
+    }
+
+    h1 .ok {
+      color: var(--green);
+      text-shadow: 0 0 24px rgba(74, 222, 128, 0.45);
+    }
+
+    .intro {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--muted);
+      margin-bottom: 24px;
+    }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    .detail-box {
+      padding: 13px 15px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.038);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .detail-label {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.48);
+      margin-bottom: 4px;
+    }
+
+    .detail-val {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #fff;
+      line-height: 1.38;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      flex: 1.2;
+      min-width: 200px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 22px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, #ff3e94 0%, #ff6eb4 100%);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 12px 32px rgba(255, 62, 148, 0.36);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 40px rgba(255, 62, 148, 0.52);
+    }
+
+    .btn-primary.accepted {
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      box-shadow: 0 12px 32px rgba(34, 197, 94, 0.36);
+    }
+
+    .btn-secondary {
+      flex: 1;
+      min-width: 180px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 20px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 92, 168, 0.16);
+      border-color: rgba(255, 92, 168, 0.45);
+    }
+
+    .sig-row {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    /* Locked state if navigated directly without solving */
+    .locked-card {
+      text-align: center;
+      padding: 40px 30px;
+    }
+    .locked-card h1 {
+      padding-right: 0;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 580px) {
+      .stamp {
+        position: static;
+        display: inline-block;
+        margin-bottom: 16px;
+      }
+      h1 { padding-right: 0; }
+      .details-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti-canvas"></canvas>
+
+  <main class="page">
+    <!-- Approved Reward View -->
+    <section class="cert-card" id="reward-view" style="display:none;">
+      <div class="stamp">APPROVED</div>
+      <div class="doc-tag">&gt;_ Official Love Department Notice</div>
+      <h1 id="headline">Your Application for ...'s Girlfriend is <span class="ok">Approved!</span></h1>
+      <p class="intro" id="intro-copy"></p>
+
+      <div class="details-grid">
+        <div class="detail-box">
+          <div class="detail-label">Applicant</div>
+          <div class="detail-val" id="val-recipient">...</div>
+        </div>
+        <div class="detail-box">
+          <div class="detail-label">Issued By</div>
+          <div class="detail-val" id="val-sender">...</div>
+        </div>
+        <div class="detail-box">
+          <div class="detail-label">Challenge Result</div>
+          <div class="detail-val" id="val-result">Found "I love you" in English</div>
+        </div>
+        <div class="detail-box">
+          <div class="detail-label">Benefits Package</div>
+          <div class="detail-val">Unlimited dates, hugs &amp; 125 ways of hearing "I love you"</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="btn-accept" type="button">
+          <span>Accept Offer 💌</span>
+        </button>
+        <a class="btn-secondary" href="rose.html?mode=explore">
+          <span>Explore the Rose Again &rarr;</span>
+        </a>
+      </div>
+
+      <div class="sig-row">
+        <span id="sig-left">Status: 100% Accepted (No Take-Backs)</span>
+        <span id="sig-right">Effective Immediately</span>
+      </div>
+    </section>
+
+    <!-- Locked Fallback View -->
+    <section class="cert-card locked-card" id="locked-view" style="display:none;">
+      <div style="font-size:44px;margin-bottom:14px;">🔒</div>
+      <h1>Reward Locked</h1>
+      <p class="intro" id="locked-copy">
+        Nice try! Complete the rose challenge first to unlock your reward.
+      </p>
+      <div class="actions" style="justify-content:center;">
+        <a class="btn-primary" href="index.html" style="flex:0 1 260px;text-decoration:none;">
+          <span>Go to Challenge &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const cfg = window.VALENTINE_CONFIG || { SENDER_NAME: "Alex", RECIPIENT_NAME: "Maya" };
+      const sender = String(cfg.SENDER_NAME || "Alex").trim();
+      const recipient = String(cfg.RECIPIENT_NAME || "Maya").trim();
+
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      let solvedData = null;
+      try {
+        const raw = sessionStorage.getItem("valentine_solved");
+        if (raw) solvedData = JSON.parse(raw);
+      } catch {}
+
+      const isVerified = !!solvedData || params.get("verified") === "1";
+
+      if (!isVerified) {
+        document.getElementById("locked-view").style.display = "block";
+        document.getElementById("locked-copy").textContent =
+          `Nice try! Find the hidden English "I love you, ${recipient}" on ${sender}'s rose first to unlock this reward.`;
+        return;
+      }
+
+      document.getElementById("reward-view").style.display = "block";
+      document.title = `Approved — ${recipient} & ${sender}`;
+
+      const attempts = (solvedData && solvedData.attempts) || Number(params.get("attempts")) || 1;
+      document.getElementById("headline").innerHTML =
+        `Congratulations <span class="accent">${esc(recipient)}</span>! Your application for <span class="accent">${esc(sender)}'s</span> girlfriend is <span class="ok">Approved</span>`;
+
+      document.getElementById("intro-copy").textContent =
+        `You successfully searched through 23,254 sentences across 125 languages and found the hidden English "I love you, ${recipient}". Consider this your official confirmation.`;
+
+      document.getElementById("val-recipient").textContent = recipient;
+      document.getElementById("val-sender").textContent = `${sender} (Chief Admirer)`;
+      document.getElementById("val-result").textContent =
+        `Verified in ${attempts} ${attempts === 1 ? "click" : "clicks"}`;
+
+      // Confetti & Hearts Celebration Engine
+      const canvas = document.getElementById("confetti-canvas");
+      const ctx = canvas.getContext("2d");
+      let w = 0, h = 0;
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      const COLORS = ["#ff5ca8", "#4ade80", "#fbbf24", "#ff85c0", "#ffffff", "#60a5fa"];
+      const pieces = [];
+
+      function burst(count, originX = 0.5, originY = 0.45) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 3 + Math.random() * 11;
+          pieces.push({
+            x: w * originX,
+            y: h * originY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 4,
+            size: 5 + Math.random() * 6,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.22,
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+            heart: Math.random() < 0.28,
+            alpha: 1
+          });
+        }
+      }
+
+      burst(140, 0.5, 0.42);
+      setTimeout(() => burst(70, 0.25, 0.5), 450);
+      setTimeout(() => burst(70, 0.75, 0.5), 750);
+
+      function drawHeart(x, y, s, rot, color, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, s * 0.35);
+        ctx.bezierCurveTo(-s * 0.6, -s * 0.25, -s * 0.6, -s * 0.85, 0, -s * 0.35);
+        ctx.bezierCurveTo(s * 0.6, -s * 0.85, s * 0.6, -s * 0.25, 0, s * 0.35);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, w, h);
+        for (let i = pieces.length - 1; i >= 0; i--) {
+          const p = pieces[i];
+          p.vy += 0.18;
+          p.vx *= 0.99;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (p.y > h * 0.85) p.alpha -= 0.02;
+
+          if (p.alpha <= 0 || p.y > h + 40) {
+            pieces.splice(i, 1);
+            continue;
+          }
+
+          if (p.heart) {
+            drawHeart(p.x, p.y, p.size * 1.4, p.rot, p.color, p.alpha);
+          } else {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.globalAlpha = p.alpha;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size * 0.5, -p.size * 0.3, p.size, p.size * 0.6);
+            ctx.restore();
+          }
+        }
+        requestAnimationFrame(animate);
+      }
+      requestAnimationFrame(animate);
+
+      const btnAccept = document.getElementById("btn-accept");
+      btnAccept.addEventListener("click", () => {
+        burst(160, 0.5, 0.5);
+        btnAccept.classList.add("accepted");
+        btnAccept.innerHTML = `<span>Officially Official 💖</span>`;
+        document.getElementById("sig-left").textContent = `Signed by: ${recipient} & ${sender}`;
+        document.getElementById("sig-right").textContent = "Locked In Forever";
+      });
+    })();
+  </script>
+</body>
+</html>
