@@ -1,6 +1,3 @@
-to // ============================================================================
-// EDIT THESE TWO NAMES TO PERSONALIZE THE WEBSITE
-// ============================================================================
 const SENDER_NAME = "Shrey";      // Name of the man making this gift
 const RECIPIENT_NAME = "Simbi";   // Name of the woman receiving this (appears on the rose)
 
